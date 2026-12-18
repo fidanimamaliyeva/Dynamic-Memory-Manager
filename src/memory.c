@@ -28,6 +28,20 @@ static void free_list(Block *b) {
         b = next;
     }
 }
+/* b ile sağındaki bloğu birleştirir; sağdaki düğüm silinir */
+static void merge_with_next(Memory *m, Block *b) {
+    Block *n = b->next;          /* silinecek sağ komşu */
+
+    b->size += n->size;          /* b büyür, sağdakini yutar */
+    b->next  = n->next;          /* b artık n'nin sağını gösterir */
+    if (n->next != NULL)
+        n->next->prev = b;       /* n'nin sağındaki de b'yi göstersin */
+
+    if (m->last_pos == n)        /* Next-Fit silinen düğümü göstermesin */
+        m->last_pos = b;
+
+    free(n);
+}
 
 /* ---------- memory.h'deki fonksiyonlar ---------- */
 
@@ -91,4 +105,29 @@ int mem_allocate(Memory *m, int size, FitFunc fit) {
     b->id       = m->next_id++;             /* ID'yi ver, sonra sayacı artır */
     m->last_pos = b;                        /* Next-Fit için */
     return b->id;
+}
+int mem_free(Memory *m, int id) {
+    if (id <= 0)
+        return -1;
+
+    /* ID'si eşleşen DOLU bloğu bul */
+    Block *b = m->head;
+    while (b != NULL && (b->is_free || b->id != id))
+        b = b->next;
+
+    if (b == NULL)
+        return -1;               /* böyle bir ID yok ya da zaten serbest */
+
+    b->is_free = 1;
+    b->id      = -1;
+
+    /* Sağ komşu boşsa birleş */
+    if (b->next != NULL && b->next->is_free)
+        merge_with_next(m, b);
+
+    /* Sol komşu boşsa: sol komşu b'yi yutar */
+    if (b->prev != NULL && b->prev->is_free)
+        merge_with_next(m, b->prev);
+
+    return 0;
 }

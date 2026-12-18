@@ -12,6 +12,13 @@ static Block *test_first_fit(Memory *m, int size) {
     return NULL;
 }
 
+/* Bir ID'yi serbest bırakır ve belleğin son halini yazdırır */
+static void free_and_show(Memory *m, int id) {
+    int r = mem_free(m, id);
+    printf("\n--- #%d serbest birakildi (sonuc: %d) ---\n", id, r);
+    mem_print_blocks(m);
+}
+
 int main(void) {
     platform_init();
 
@@ -21,12 +28,24 @@ int main(void) {
         return 1;
     }
 
-        int a = mem_allocate(&m, 200, test_first_fit);
-    int b = mem_allocate(&m, 300, test_first_fit);
-    int c = mem_allocate(&m, 600, test_first_fit);   /* sadece 524 KB kaldı: -1 beklenir */
-    int d = mem_allocate(&m, 524, test_first_fit);   /* tam oturur: bölünmemeli */
+         /* 100 + 200 + 300 + 150 + 274 = 1024: bellek tamamen dolar */
+    mem_allocate(&m, 100, test_first_fit);   /* #1 adres 0   */
+    mem_allocate(&m, 200, test_first_fit);   /* #2 adres 100 */
+    mem_allocate(&m, 300, test_first_fit);   /* #3 adres 300 */
+    mem_allocate(&m, 150, test_first_fit);   /* #4 adres 600 */
+    mem_allocate(&m, 274, test_first_fit);   /* #5 adres 750 */
 
-    printf("ID'ler: a=%d b=%d c=%d d=%d\n\n", a, b, c, d);
+    printf("Baslangic:\n");
+    mem_print_blocks(&m);
+
+    free_and_show(&m, 2);   /* komşular dolu: birleşme yok */
+    free_and_show(&m, 4);   /* komşular dolu: birleşme yok */
+    free_and_show(&m, 3);   /* iki taraf boş: #2 + #3 + #4 birleşir */
+    free_and_show(&m, 1);   /* sağ boş: sağıyla birleşir */
+    free_and_show(&m, 5);   /* sol boş: soluyla birleşir */
+
+    printf("\nAyni ID'yi tekrar birakma: %d\n", mem_free(&m, 5));
+    printf("Olmayan ID: %d\n", mem_free(&m, 99));
     mem_print_blocks(&m);
     mem_destroy(&m);
     return 0;
