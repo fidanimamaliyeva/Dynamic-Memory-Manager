@@ -31,6 +31,8 @@ void mem_destroy(Memory *m);                         /* tüm düğümleri free e
 int  mem_allocate(Memory *m, int size, FitFunc fit); /* ID ya da -1 */
 int  mem_free(Memory *m, int id);                    /* 0 ya da -1 (ID yok) */
 void mem_print_blocks(const Memory *m);              /* blokları tablo halinde yazar */
-void mem_print_map(const Memory *m, int width);      /* bellek haritası */
+void mem_print_map(const Memory *m, int width);  /* bellek haritası */
+
+void mem_compact(Memory *m);                         /* bonus: sıkıştırma */
 
 #endif

@@ -38,6 +38,7 @@ static void free_list(Block *b) {
         b = next;
     }
 }
+
 /* b ile sağındaki bloğu birleştirir; sağdaki düğüm silinir */
 static void merge_with_next(Memory *m, Block *b) {
     Block *n = b->next;          /* silinecek sağ komşu */
@@ -53,11 +54,11 @@ static void merge_with_next(Memory *m, Block *b) {
     free(n);
 }
 
-/* ---------- memory.h'deki fonksiyonlar ---------- */
+/* ---------- Oluşturma / silme / sıfırlama ---------- */
 
 int mem_init(Memory *m, int total_kb) {
     if (total_kb <= 0)
-        return -1;                                /* geçersiz boyut */
+        return -1;                                     /* geçersiz boyut */
 
     m->total_size     = total_kb;
     m->head           = block_new(0, total_kb, 1, -1); /* tek büyük boş blok */
@@ -79,16 +80,8 @@ void mem_reset(Memory *m) {
     mem_init(m, total);
 }
 
-/* Şimdilik basit bir tablo. İleride harita versiyonunu da yazacağız. */
-void mem_print_blocks(const Memory *m) {
-    printf("%-8s %-8s %-8s %-6s\n", "Adres", "Boyut", "Durum", "ID");
-    for (const Block *b = m->head; b != NULL; b = b->next) {
-        if (b->is_free)
-            printf("%-8d %-8d %-8s %-6s\n", b->start, b->size, "BOS", "-");
-        else
-            printf("%-8d %-8d %-8s %-6d\n", b->start, b->size, "DOLU", b->id);
-    }
-}
+/* ---------- Tahsis ve serbest bırakma ---------- */
+
 int mem_allocate(Memory *m, int size, FitFunc fit) {
     if (size <= 0 || fit == NULL)
         return -1;                          /* geçersiz istek */
@@ -116,6 +109,7 @@ int mem_allocate(Memory *m, int size, FitFunc fit) {
     m->last_pos = b;                        /* Next-Fit için */
     return b->id;
 }
+
 int mem_free(Memory *m, int id) {
     if (id <= 0)
         return -1;
@@ -140,4 +134,97 @@ int mem_free(Memory *m, int id) {
         merge_with_next(m, b->prev);
 
     return 0;
+}
+
+/* ---------- Görüntüleme ---------- */
+
+/* Blokları tablo halinde yazar */
+void mem_print_blocks(const Memory *m) {
+    printf("%-8s %-8s %-8s %-6s\n", "Adres", "Boyut", "Durum", "ID");
+    for (const Block *b = m->head; b != NULL; b = b->next) {
+        if (b->is_free)
+            printf("%-8d %-8d %-8s %-6s\n", b->start, b->size, "BOS", "-");
+        else
+            printf("%-8d %-8d %-8s %-6d\n", b->start, b->size, "DOLU", b->id);
+    }
+}
+
+/* Belleği renkli bir şerit olarak çizer, altına açıklama yazar */
+void mem_print_map(const Memory *m, int width) {
+    if (width <= 0)
+        width = 64;
+
+    /* Şerit */
+    printf("[");
+    for (const Block *b = m->head; b != NULL; b = b->next) {
+        int from = (int)((long)b->start * width / m->total_size);
+        int to   = (int)((long)(b->start + b->size) * width / m->total_size);
+        int n    = to - from;
+        if (n < 1)
+            n = 1;                                /* küçük blok da görünsün */
+
+        if (b->is_free) {
+            fputs(COLOR_FREE, stdout);
+            for (int i = 0; i < n; i++) putchar('.');
+        } else {
+            fputs(used_colors[(b->id - 1) % USED_COLOR_COUNT], stdout);
+            for (int i = 0; i < n; i++) putchar(' ');
+        }
+        fputs(COLOR_RESET, stdout);
+    }
+    printf("]  0 - %d KB\n", m->total_size);
+
+    /* Açıklama */
+    for (const Block *b = m->head; b != NULL; b = b->next) {
+        if (b->is_free)
+            printf("  " COLOR_FREE "...." COLOR_RESET "  bos    adres %5d   boyut %5d KB\n",
+                   b->start, b->size);
+        else
+            printf("  %s    " COLOR_RESET "  #%-5d adres %5d   boyut %5d KB\n",
+                   used_colors[(b->id - 1) % USED_COLOR_COUNT], b->id, b->start, b->size);
+    }
+}
+
+/* ---------- Sıkıştırma (bonus) ---------- */
+
+void mem_compact(Memory *m) {
+    int    addr       = 0;       /* sıradaki dolu bloğun yeni adresi */
+    int    free_total = 0;       /* toplanan boş alan */
+    Block *new_head   = NULL;    /* yeni zincirin başı */
+    Block *last       = NULL;    /* yeni zincirin son elemanı */
+    Block *b          = m->head;
+
+    while (b != NULL) {
+        Block *next = b->next;   /* b'yi silebileceğimiz için önce sakla */
+
+        if (b->is_free) {
+            free_total += b->size;
+            free(b);                         /* boş düğümü sil */
+        } else {
+            b->start = addr;                 /* yeni adres */
+            addr    += b->size;
+            b->prev  = last;                 /* yeni zincire bağla */
+            if (last != NULL)
+                last->next = b;
+            else
+                new_head = b;
+            last = b;
+        }
+        b = next;
+    }
+
+    /* Toplanan boş alanı sona tek blok olarak ekle */
+    if (free_total > 0) {
+        Block *f = block_new(addr, free_total, 1, -1);
+        f->prev = last;
+        if (last != NULL)
+            last->next = f;
+        else
+            new_head = f;                    /* bellek tamamen boştu */
+        last = f;
+    }
+
+    last->next  = NULL;                      /* zincirin sonu */
+    m->head     = new_head;
+    m->last_pos = m->head;
 }
