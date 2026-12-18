@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include "platform.h"
+#include "memory.h"
 
 int main(void) {
     platform_init();
