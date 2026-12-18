@@ -2,6 +2,16 @@
 #include <stdlib.h>
 #include "memory.h"
 
+/* ANSI renk kodları (platform_init Windows'ta bunları açıyor) */
+#define COLOR_RESET "\x1b[0m"
+#define COLOR_FREE  "\x1b[90m"                /* gri yazı */
+
+static const char *used_colors[] = {          /* dolu bloklar için arka plan renkleri */
+    "\x1b[41m", "\x1b[42m", "\x1b[43m",       /* kırmızı, yeşil, sarı */
+    "\x1b[44m", "\x1b[45m", "\x1b[46m"        /* mavi, mor, camgöbeği */
+};
+#define USED_COLOR_COUNT 6
+
 /* ---------- Yardımcı fonksiyonlar (sadece bu dosyada görünür) ---------- */
 
 /* Yeni bir blok düğümü oluşturur ve alanlarını doldurur */
