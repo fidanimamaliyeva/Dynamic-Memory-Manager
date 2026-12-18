@@ -65,3 +65,30 @@ void mem_print_blocks(const Memory *m) {
             printf("%-8d %-8d %-8s %-6d\n", b->start, b->size, "DOLU", b->id);
     }
 }
+int mem_allocate(Memory *m, int size, FitFunc fit) {
+    if (size <= 0 || fit == NULL)
+        return -1;                          /* geçersiz istek */
+
+    Block *b = fit(m, size);                /* algoritma bloğu seçer */
+    if (b == NULL || !b->is_free || b->size < size)
+        return -1;                          /* uygun yer yok */
+
+    if (b->size > size) {
+        /* Bloğu böl: kalan kısım için yeni boş düğüm */
+        Block *rest = block_new(b->start + size, b->size - size, 1, -1);
+
+        rest->prev = b;                     /* 1: rest'in solu b */
+        rest->next = b->next;               /* 2: rest'in sağı, b'nin eski sağı */
+        if (b->next != NULL)
+            b->next->prev = rest;           /* 3: eski sağ komşunun solu artık rest */
+        b->next = rest;                     /* 4: b'nin sağı artık rest */
+
+        b->size = size;                     /* b küçüldü */
+    }
+    /* b->size == size ise tam oturuyor, bölmüyoruz */
+
+    b->is_free  = 0;
+    b->id       = m->next_id++;             /* ID'yi ver, sonra sayacı artır */
+    m->last_pos = b;                        /* Next-Fit için */
+    return b->id;
+}
