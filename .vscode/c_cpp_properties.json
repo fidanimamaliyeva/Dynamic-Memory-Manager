@@ -3,6 +3,7 @@
     {
       "name": "Win32",
       "includePath": ["${workspaceFolder}/**"],
+      "compilerPath": "C:/MinGW/bin/gcc.exe",
       "cStandard": "c11",
       "intelliSenseMode": "windows-gcc-x86"
     }

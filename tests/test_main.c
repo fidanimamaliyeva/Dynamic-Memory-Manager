@@ -163,6 +163,33 @@ static void test_reset(void) {
     printf("OK  test_reset\n");
 }
 
+static void test_compact(void) {
+    Memory m;
+    mem_init(&m, 1024);
+    mem_allocate(&m, 100, test_first_fit);   /* #1 */
+    mem_allocate(&m, 200, test_first_fit);   /* #2 */
+    mem_allocate(&m, 300, test_first_fit);   /* #3 */
+    mem_allocate(&m, 150, test_first_fit);   /* #4, sonda 274 KB boş */
+    mem_free(&m, 1);
+    mem_free(&m, 3);                         /* boşluklar: 100, 300, 274 */
+
+    assert(mem_allocate(&m, 600, test_first_fit) == -1);  /* dış parçalanma */
+
+    mem_compact(&m);
+    assert(count_blocks(&m) == 3);
+    assert(nth(&m, 0)->id == 2 && nth(&m, 0)->start == 0);
+    assert(nth(&m, 1)->id == 4 && nth(&m, 1)->start == 200);
+    assert(nth(&m, 2)->is_free && nth(&m, 2)->size == 674);
+    check_consistent(&m);
+
+    assert(mem_allocate(&m, 600, test_first_fit) > 0);    /* artık sığıyor */
+    assert(mem_free(&m, 4) == 0);                         /* ID'ler hâlâ geçerli */
+    check_consistent(&m);
+    mem_destroy(&m);
+    printf("OK  test_compact\n");
+}
+
+
 int main(void) {
     test_init();
     test_allocate_split();
@@ -171,6 +198,7 @@ int main(void) {
     test_free_all_cases();
     test_free_errors();
     test_reset();
+    test_compact();
     printf("\nTum testler gecti.\n");
     return 0;
 }
