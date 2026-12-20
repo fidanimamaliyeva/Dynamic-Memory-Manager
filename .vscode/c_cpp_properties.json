@@ -6,6 +6,13 @@
       "compilerPath": "C:/MinGW/bin/gcc.exe",
       "cStandard": "c11",
       "intelliSenseMode": "windows-gcc-x86"
+    },
+    {
+      "name": "Mac",
+      "includePath": ["${workspaceFolder}/**"],
+      "compilerPath": "/usr/bin/clang",
+      "cStandard": "c11",
+      "intelliSenseMode": "macos-clang-arm64"
     }
   ],
   "version": 4

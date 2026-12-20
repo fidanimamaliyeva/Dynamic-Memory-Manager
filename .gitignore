@@ -53,3 +53,8 @@ dkms.conf
 
 # debug information files
 *.dwo
+# Mac
+memory_manager
+run_tests
+.DS_Store
+*.dSYM

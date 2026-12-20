@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <assert.h>
 #include "memory.h"
+#include "algorithms.h"
 
 /* ---------- Yardımcılar ---------- */
 
@@ -189,7 +190,88 @@ static void test_compact(void) {
     printf("OK  test_compact\n");
 }
 
+/* 1000 KB: [200 #1][300 BOS @200][100 #3][400 BOS @600] */
+static void make_holes_300_400(Memory *m) {
+    mem_init(m, 1000);
+    mem_allocate(m, 200, first_fit);   /* #1 */
+    mem_allocate(m, 300, first_fit);   /* #2 */
+    mem_allocate(m, 100, first_fit);   /* #3 */
+    mem_allocate(m, 400, first_fit);   /* #4 */
+    mem_free(m, 2);
+    mem_free(m, 4);
+}
 
+static void test_fit_choices(void) {
+    Memory m;
+    make_holes_300_400(&m);
+    assert(first_fit(&m, 250)->start == 200);   /* ilk yeterli: 300'lük */
+    assert(best_fit(&m, 250)->start == 200);    /* en küçük yeterli: 300'lük */
+    assert(worst_fit(&m, 250)->start == 600);   /* en büyük: 400'lük */
+
+    assert(first_fit(&m, 500) == NULL);         /* hiçbiri yetmez */
+    assert(best_fit(&m, 500) == NULL);
+    assert(worst_fit(&m, 500) == NULL);
+    assert(next_fit(&m, 500) == NULL);
+
+    m.blocks_scanned = 0;
+    first_fit(&m, 250);
+    assert(m.blocks_scanned == 2);              /* 2. blokta durdu */
+    m.blocks_scanned = 0;
+    best_fit(&m, 250);
+    assert(m.blocks_scanned == 4);              /* hepsini taradı */
+
+    mem_destroy(&m);
+    printf("OK  test_fit_choices\n");
+}
+
+static void test_best_differs_from_first(void) {
+    Memory m;
+    mem_init(&m, 1000);
+    mem_allocate(&m, 300, first_fit);   /* #1 @0   */
+    mem_allocate(&m, 100, first_fit);   /* #2 @300 */
+    mem_allocate(&m, 270, first_fit);   /* #3 @400 */
+    mem_allocate(&m, 330, first_fit);   /* #4 @670 */
+    mem_free(&m, 1);
+    mem_free(&m, 3);                    /* boşluklar: 300 @0, 270 @400 */
+
+    assert(first_fit(&m, 270)->start == 0);
+    assert(best_fit(&m, 270)->start == 400);    /* tam oturanı seçer */
+    assert(worst_fit(&m, 270)->start == 0);
+    mem_destroy(&m);
+    printf("OK  test_best_differs_from_first\n");
+}
+static void test_tie_lowest_address(void) {
+    Memory m;
+    mem_init(&m, 600);
+    for (int i = 0; i < 4; i++)
+        mem_allocate(&m, 100, first_fit);   /* #1..#4 */
+    mem_allocate(&m, 200, first_fit);       /* #5 */
+    mem_free(&m, 1);
+    mem_free(&m, 3);                        /* iki eşit boşluk: 100 @0, 100 @200 */
+
+    assert(best_fit(&m, 100)->start == 0);
+    assert(worst_fit(&m, 50)->start == 0);
+    mem_destroy(&m);
+    printf("OK  test_tie_lowest_address\n");
+}
+
+static void test_next_fit(void) {
+    Memory m;
+    mem_init(&m, 1000);
+    mem_allocate(&m, 100, first_fit);   /* #1 @0   */
+    mem_allocate(&m, 100, first_fit);   /* #2 @100 */
+    mem_allocate(&m, 100, first_fit);   /* #3 @200, son tahsis burada */
+    mem_free(&m, 1);                    /* boşluklar: 100 @0, 700 @300 */
+
+    assert(first_fit(&m, 50)->start == 0);      /* baştan arar */
+    assert(next_fit(&m, 50)->start == 300);     /* son tahsisten devam eder */
+
+    assert(mem_allocate(&m, 700, next_fit) > 0);
+    assert(next_fit(&m, 50)->start == 0);       /* sona gelince başa döndü */
+    check_consistent(&m);
+    mem_destroy(&m);
+    printf("OK  test_next_fit\n");
+}
 int main(void) {
     test_init();
     test_allocate_split();
@@ -199,6 +281,10 @@ int main(void) {
     test_free_errors();
     test_reset();
     test_compact();
+    test_fit_choices();
+    test_best_differs_from_first();
+    test_tie_lowest_address();
+    test_next_fit();
     printf("\nTum testler gecti.\n");
     return 0;
 }
