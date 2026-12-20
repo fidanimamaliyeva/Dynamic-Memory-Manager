@@ -1,52 +1,138 @@
+
 #include <stdio.h>
+#include <stdlib.h>
 #include "platform.h"
 #include "memory.h"
+#include "algorithms.h"
 
-/* GEÇİCİ: Kişi 2'nin first_fit'i gelene kadar test için */
-static Block *test_first_fit(Memory *m, int size) {
-    for (Block *b = m->head; b != NULL; b = b->next) {
-        m->blocks_scanned++;
-        if (b->is_free && b->size >= size)
-            return b;
+#define MAP_WIDTH 64
+
+/* Menüde seçilebilen algoritmalar: adı ve fonksiyonu */
+typedef struct {
+    const char *name;
+    FitFunc     fit;
+} Algorithm;
+
+static const Algorithm ALGORITHMS[] = {
+    { "First-Fit", first_fit },
+    { "Best-Fit",  best_fit  },
+    { "Worst-Fit", worst_fit },
+    { "Next-Fit",  next_fit  },
+};
+#define ALGORITHM_COUNT 4
+
+/* Kullanıcıdan [min, max] aralığında bir tam sayı okur.
+   Harf, boş satır ya da aralık dışı değerde tekrar sorar.
+   Giriş kapanırsa (EOF) -1 döner. */
+static int read_int(const char *prompt, int min, int max) {
+    char line[64];
+    for (;;) {
+        printf("%s", prompt);
+        fflush(stdout);
+        if (fgets(line, sizeof line, stdin) == NULL)
+            return -1;
+
+        char *end;
+        long value = strtol(line, &end, 10);
+        if (end == line) {                      /* hiç rakam yok: harf ya da boş satır */
+            printf("  Lütfen bir sayı girin.\n");
+            continue;
+        }
+        while (*end == ' ' || *end == '\t' || *end == '\r' || *end == '\n')
+            end++;                              /* sondaki boşlukları atla */
+
+        if (*end != '\0') {                     /* sayıdan sonra başka şey var: 12abc */
+            printf("  Lütfen bir sayı girin.\n");
+            continue;
+        }
+        if (value < min || value > max) {
+            printf("  Değer %d ile %d arasında olmalı.\n", min, max);
+            continue;
+        }
+        return (int)value;
     }
-    return NULL;
 }
 
-/* Bir ID'yi serbest bırakır ve belleğin son halini yazdırır */
-static void free_and_show(Memory *m, int id) {
-    int r = mem_free(m, id);
-    printf("\n--- #%d serbest birakildi (sonuc: %d) ---\n", id, r);
-    mem_print_blocks(m);
+static void print_menu(const Memory *m, int alg) {
+    printf("\n===== Dinamik Bellek Yöneticisi =====\n");
+    printf("Bellek: %d KB   Algoritma: %s\n\n", m->total_size, ALGORITHMS[alg].name);
+    printf("1) Belleği yeniden oluştur (boyut seç)\n");
+    printf("2) Algoritma seç\n");
+    printf("3) Bellek tahsis et\n");
+    printf("4) Belleği serbest bırak\n");
+    printf("5) Bellek durumunu göster\n");
+    printf("6) Sıkıştır (compaction)\n");
+    printf("0) Çıkış\n");
 }
 
 int main(void) {
     platform_init();
 
     Memory m;
-    if (mem_init(&m, 1024) != 0) {
-        printf("Bellek oluşturulamadı\n");
-        return 1;
+    mem_init(&m, 1024);       /* varsayılan bellek */
+    int alg = 0;              /* varsayılan: First-Fit */
+
+    for (;;) {
+        print_menu(&m, alg);
+        int choice = read_int("Seçiminiz: ", 0, 6);
+        if (choice == -1 || choice == 0)
+            break;
+
+        switch (choice) {
+        case 1: {
+            int size = read_int("Yeni bellek boyutu (KB): ", 1, 1048576);
+            if (size == -1) break;
+            mem_destroy(&m);
+            mem_init(&m, size);
+            printf("  %d KB bellek oluşturuldu.\n", size);
+            break;
+        }
+        case 2: {
+            for (int i = 0; i < ALGORITHM_COUNT; i++)
+                printf("  %d) %s\n", i + 1, ALGORITHMS[i].name);
+            int a = read_int("Algoritma: ", 1, ALGORITHM_COUNT);
+            if (a == -1) break;
+            alg = a - 1;
+            printf("  %s seçildi.\n", ALGORITHMS[alg].name);
+            break;
+        }
+        case 3: {
+            int size = read_int("İstenen boyut (KB): ", 1, 1048576);
+            if (size == -1) break;
+            int id = mem_allocate(&m, size, ALGORITHMS[alg].fit);
+            if (id > 0) {
+                printf("  %d KB tahsis edildi. ID: %d\n\n", size, id);
+                mem_print_map(&m, MAP_WIDTH);
+            } else {
+                printf("  Tahsis başarısız: %d KB'lık bitişik boş alan yok.\n", size);
+            }
+            break;
+        }
+        case 4: {
+            int id = read_int("Serbest bırakılacak ID: ", 1, 1000000);
+            if (id == -1) break;
+            if (mem_free(&m, id) == 0) {
+                printf("  #%d serbest bırakıldı.\n\n", id);
+                mem_print_map(&m, MAP_WIDTH);
+            } else {
+                printf("  Hata: #%d ID'li dolu bir blok yok.\n", id);
+            }
+            break;
+        }
+        case 5:
+            mem_print_map(&m, MAP_WIDTH);
+            printf("\n");
+            mem_print_blocks(&m);
+            break;
+        case 6:
+            mem_compact(&m);
+            printf("  Bellek sıkıştırıldı.\n\n");
+            mem_print_map(&m, MAP_WIDTH);
+            break;
+        }
     }
 
-         /* 100 + 200 + 300 + 150 + 274 = 1024: bellek tamamen dolar */
-    mem_allocate(&m, 100, test_first_fit);   /* #1 adres 0   */
-    mem_allocate(&m, 200, test_first_fit);   /* #2 adres 100 */
-    mem_allocate(&m, 300, test_first_fit);   /* #3 adres 300 */
-    mem_allocate(&m, 150, test_first_fit);   /* #4 adres 600 */
-    mem_allocate(&m, 274, test_first_fit);   /* #5 adres 750 */
-
-    printf("Baslangic:\n");
-    mem_print_blocks(&m);
-
-    free_and_show(&m, 2);   /* komşular dolu: birleşme yok */
-    free_and_show(&m, 4);   /* komşular dolu: birleşme yok */
-    free_and_show(&m, 3);   /* iki taraf boş: #2 + #3 + #4 birleşir */
-    free_and_show(&m, 1);   /* sağ boş: sağıyla birleşir */
-    free_and_show(&m, 5);   /* sol boş: soluyla birleşir */
-
-    printf("\nAyni ID'yi tekrar birakma: %d\n", mem_free(&m, 5));
-    printf("Olmayan ID: %d\n", mem_free(&m, 99));
-    mem_print_blocks(&m);
     mem_destroy(&m);
+    printf("Çıkılıyor.\n");
     return 0;
 }
