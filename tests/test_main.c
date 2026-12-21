@@ -352,6 +352,35 @@ static void test_load_missing_file(void) {
     printf("OK  test_load_missing_file\n");
 }
 
+static void test_random_workload(void) {
+    Workload a, b;
+    workload_random(&a, 42u, 500, 1024, 1, 300, 0.4);
+    workload_random(&b, 42u, 500, 1024, 1, 300, 0.4);
+    assert(a.count == 500 && b.count == 500 && a.mem_size == 1024);
+
+    int frees = 0, allocs = 0;
+    for (int i = 0; i < a.count; i++) {
+        assert(a.ops[i].type == b.ops[i].type);      /* aynı seed: aynı iş yükü */
+        assert(a.ops[i].value == b.ops[i].value);
+        if (a.ops[i].type == OP_ALLOC) {
+            assert(a.ops[i].value >= 1 && a.ops[i].value <= 300);
+            allocs++;
+        } else {
+            assert(a.ops[i].value < allocs);        /* sadece önceki bir isteği bırakır */
+            frees++;
+        }
+    }
+    assert(frees > 100 && allocs > 100);            /* ikisinden de bolca var */
+
+    /* Aynı iş yükünde her algoritma tutarlı bir bellekle bitmeli */
+    RunResult r = run_workload(&a, best_fit, "Best-Fit", 1);
+    assert(r.success + r.failed == allocs);
+
+    workload_free(&a);
+    workload_free(&b);
+    printf("OK  test_random_workload\n");
+}
+
 int main(void) {
     test_init();
     test_allocate_split();
@@ -371,6 +400,7 @@ int main(void) {
     test_scenario_best_fit_wins();
     test_scenario_worst_fit_wins();
     test_load_missing_file();
+    test_random_workload();
     printf("\nTum testler gecti.\n");
     return 0;
 }

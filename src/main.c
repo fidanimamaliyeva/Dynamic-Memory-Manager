@@ -75,6 +75,7 @@ static void print_menu(const Memory *m, int alg) {
     printf("5) Bellek durumunu göster\n");
     printf("6) Sıkıştır (compaction)\n");
     printf("7) Senaryo dosyasıyla algoritmaları karşılaştır\n");
+    printf("8) Büyük deney: rastgele iş yükleri (CSV'ye yazar)\n");
     printf("0) Çıkış\n");
 }
 
@@ -87,7 +88,7 @@ int main(void) {
 
     for (;;) {
         print_menu(&m, alg);
-        int choice = read_int("Seçiminiz: ", 0, 7);
+        int choice = read_int("Seçiminiz: ", 0, 8);
         if (choice == -1 || choice == 0)
             break;
 
@@ -170,6 +171,11 @@ int main(void) {
             workload_free(&w);
             break;
         }
+        case 8:
+            printf("  Deney çalışıyor, birkaç saniye sürebilir...\n");
+            if (run_experiment() != 0)
+                printf("  Hata: results klasörüne yazılamadı. Programı proje klasöründen çalıştırın.\n");
+            break;
         }
     }
 
