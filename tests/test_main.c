@@ -3,10 +3,11 @@
 #include "memory.h"
 #include "algorithms.h"
 #include "stats.h"
+#include "benchmark.h"
 
 /* ---------- Yardımcılar ---------- */
 
-/* Testler için basit First-Fit (gerçeği Kişi 2'de) */
+/* Testler için basit First-Fit (bellek testleri algoritmalardan bağımsız kalsın diye) */
 static Block *test_first_fit(Memory *m, int size) {
     for (Block *b = m->head; b != NULL; b = b->next) {
         m->blocks_scanned++;
@@ -37,9 +38,9 @@ static void check_consistent(const Memory *m) {
     const Block *prev = NULL;
 
     for (const Block *b = m->head; b != NULL; b = b->next) {
-        assert(b->size > 0);                       /* 0 KB'lık blok yok */
-        assert(b->start == expected_start);        /* adresler boşluksuz art arda */
-        assert(b->prev == prev);                   /* geri bağlantılar doğru */
+        assert(b->size > 0);                        /* 0 KB'lık blok yok */
+        assert(b->start == expected_start);         /* adresler boşluksuz art arda */
+        assert(b->prev == prev);                    /* geri bağlantılar doğru */
         if (prev != NULL)
             assert(!(prev->is_free && b->is_free)); /* yan yana iki boş blok yok */
         if (b->is_free)
@@ -49,10 +50,10 @@ static void check_consistent(const Memory *m) {
         expected_start += b->size;
         prev = b;
     }
-    assert(expected_start == m->total_size);       /* boyutlar toplamı = toplam bellek */
+    assert(expected_start == m->total_size);        /* boyutlar toplamı = toplam bellek */
 }
 
-/* ---------- Testler ---------- */
+/* ---------- Bellek testleri (Kişi 1) ---------- */
 
 static void test_init(void) {
     Memory m;
@@ -83,7 +84,7 @@ static void test_exact_fit(void) {
     Memory m;
     mem_init(&m, 1024);
     assert(mem_allocate(&m, 1024, test_first_fit) == 1);
-    assert(count_blocks(&m) == 1);                 /* bölünmedi */
+    assert(count_blocks(&m) == 1);                  /* bölünmedi */
     assert(!m.head->is_free);
     check_consistent(&m);
     mem_destroy(&m);
@@ -191,6 +192,8 @@ static void test_compact(void) {
     printf("OK  test_compact\n");
 }
 
+/* ---------- Algoritma testleri (Kişi 2) ---------- */
+
 /* 1000 KB: [200 #1][300 BOS @200][100 #3][400 BOS @600] */
 static void make_holes_300_400(Memory *m) {
     mem_init(m, 1000);
@@ -241,6 +244,7 @@ static void test_best_differs_from_first(void) {
     mem_destroy(&m);
     printf("OK  test_best_differs_from_first\n");
 }
+
 static void test_tie_lowest_address(void) {
     Memory m;
     mem_init(&m, 600);
@@ -273,6 +277,9 @@ static void test_next_fit(void) {
     mem_destroy(&m);
     printf("OK  test_next_fit\n");
 }
+
+/* ---------- Ölçüm ve deney testleri (Kişi 3) ---------- */
+
 static void test_stats_empty(void) {
     Memory m;
     mem_init(&m, 1024);
@@ -317,6 +324,34 @@ static void test_stats_full(void) {
     printf("OK  test_stats_full\n");
 }
 
+static void test_scenario_best_fit_wins(void) {
+    Workload w;
+    assert(workload_load(&w, "tests/scenarios/best_fit_wins.txt") == 0);
+    assert(w.mem_size == 1000 && w.count == 8);
+    assert(run_workload(&w, first_fit, "First-Fit", 1).failed == 1);
+    assert(run_workload(&w, best_fit,  "Best-Fit",  1).failed == 0);
+    assert(run_workload(&w, worst_fit, "Worst-Fit", 1).failed == 1);
+    workload_free(&w);
+    printf("OK  test_scenario_best_fit_wins\n");
+}
+
+static void test_scenario_worst_fit_wins(void) {
+    Workload w;
+    assert(workload_load(&w, "tests/scenarios/worst_fit_wins.txt") == 0);
+    assert(w.mem_size == 260 && w.count == 9);
+    assert(run_workload(&w, first_fit, "First-Fit", 1).failed == 1);
+    assert(run_workload(&w, best_fit,  "Best-Fit",  1).failed == 1);
+    assert(run_workload(&w, worst_fit, "Worst-Fit", 1).failed == 0);
+    workload_free(&w);
+    printf("OK  test_scenario_worst_fit_wins\n");
+}
+
+static void test_load_missing_file(void) {
+    Workload w;
+    assert(workload_load(&w, "tests/scenarios/olmayan_dosya.txt") == -1);
+    printf("OK  test_load_missing_file\n");
+}
+
 int main(void) {
     test_init();
     test_allocate_split();
@@ -333,7 +368,9 @@ int main(void) {
     test_stats_empty();
     test_stats_fragmentation();
     test_stats_full();
+    test_scenario_best_fit_wins();
+    test_scenario_worst_fit_wins();
+    test_load_missing_file();
     printf("\nTum testler gecti.\n");
     return 0;
 }
-    

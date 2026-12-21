@@ -1,10 +1,11 @@
-
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include "platform.h"
 #include "memory.h"
 #include "algorithms.h"
 #include "stats.h"
+#include "benchmark.h"
 
 #define MAP_WIDTH 64
 
@@ -54,6 +55,16 @@ static int read_int(const char *prompt, int min, int max) {
     }
 }
 
+/* Kullanıcıdan bir satır metin okur (sondaki Enter silinir). EOF'ta -1 döner. */
+static int read_line(const char *prompt, char *buf, int size) {
+    printf("%s", prompt);
+    fflush(stdout);
+    if (fgets(buf, size, stdin) == NULL)
+        return -1;
+    buf[strcspn(buf, "\r\n")] = '\0';
+    return 0;
+}
+
 static void print_menu(const Memory *m, int alg) {
     printf("\n===== Dinamik Bellek Yöneticisi =====\n");
     printf("Bellek: %d KB   Algoritma: %s\n\n", m->total_size, ALGORITHMS[alg].name);
@@ -63,6 +74,7 @@ static void print_menu(const Memory *m, int alg) {
     printf("4) Belleği serbest bırak\n");
     printf("5) Bellek durumunu göster\n");
     printf("6) Sıkıştır (compaction)\n");
+    printf("7) Senaryo dosyasıyla algoritmaları karşılaştır\n");
     printf("0) Çıkış\n");
 }
 
@@ -75,7 +87,7 @@ int main(void) {
 
     for (;;) {
         print_menu(&m, alg);
-        int choice = read_int("Seçiminiz: ", 0, 6);
+        int choice = read_int("Seçiminiz: ", 0, 7);
         if (choice == -1 || choice == 0)
             break;
 
@@ -134,6 +146,30 @@ int main(void) {
             printf("  Bellek sıkıştırıldı.\n\n");
             mem_print_map(&m, MAP_WIDTH);
             break;
+        case 7: {
+            printf("  1) tests/scenarios/best_fit_wins.txt\n");
+            printf("  2) tests/scenarios/worst_fit_wins.txt\n");
+            printf("  3) Başka bir dosya\n");
+            int c = read_int("Senaryo: ", 1, 3);
+            if (c == -1) break;
+
+            char path[256];
+            if (c == 1)
+                strcpy(path, "tests/scenarios/best_fit_wins.txt");
+            else if (c == 2)
+                strcpy(path, "tests/scenarios/worst_fit_wins.txt");
+            else if (read_line("Dosya yolu: ", path, sizeof path) == -1)
+                break;
+
+            Workload w;
+            if (workload_load(&w, path) != 0) {
+                printf("  Dosya açılamadı ya da hatalı: %s\n", path);
+                break;
+            }
+            compare_on_workload(&w, 1000);
+            workload_free(&w);
+            break;
+        }
         }
     }
 
