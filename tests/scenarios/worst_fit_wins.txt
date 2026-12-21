@@ -1,0 +1,11 @@
+# Worst-Fit'in kazandigi senaryo
+MEM 260
+A 60     # istek 0
+A 50     # istek 1
+A 100    # istek 2
+A 50     # istek 3
+F 0
+F 2      # bosluklar: 60 KB (adres 0), 100 KB (adres 110)
+A 50     # First/Best: 60'liga koyar, 10 KB artik   Worst: 100'luge koyar
+A 60
+A 50     # First/Best: BASARISIZ   Worst: basarili
