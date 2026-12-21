@@ -2,6 +2,7 @@
 #include <assert.h>
 #include "memory.h"
 #include "algorithms.h"
+#include "stats.h"
 
 /* ---------- Yardımcılar ---------- */
 
@@ -272,6 +273,50 @@ static void test_next_fit(void) {
     mem_destroy(&m);
     printf("OK  test_next_fit\n");
 }
+static void test_stats_empty(void) {
+    Memory m;
+    mem_init(&m, 1024);
+    MemStats s = stats_compute(&m);
+    assert(s.total_free == 1024 && s.largest_free == 1024);
+    assert(s.free_blocks == 1 && s.used == 0);
+    assert(s.utilization == 0.0 && s.ext_frag == 0.0);   /* tek parça: parçalanma yok */
+    mem_destroy(&m);
+    printf("OK  test_stats_empty\n");
+}
+
+static void test_stats_fragmentation(void) {
+    Memory m;
+    mem_init(&m, 1000);
+    mem_allocate(&m, 200, first_fit);   /* #1 */
+    mem_allocate(&m, 300, first_fit);   /* #2 */
+    mem_allocate(&m, 100, first_fit);   /* #3 */
+    mem_allocate(&m, 400, first_fit);   /* #4 */
+    mem_free(&m, 1);
+    mem_free(&m, 3);                    /* boşluklar: 200 + 100 = 300 KB */
+
+    MemStats s = stats_compute(&m);
+    assert(s.total_free == 300 && s.largest_free == 200);
+    assert(s.free_blocks == 2 && s.used == 700);
+    assert(s.ext_frag > 0.333 && s.ext_frag < 0.334);       /* 1 - 200/300 */
+    assert(s.utilization > 0.699 && s.utilization < 0.701); /* 700/1000 */
+
+    /* Toplam 300 KB boş ama 250 KB'lık istek karşılanamaz: dış parçalanma */
+    assert(mem_allocate(&m, 250, first_fit) == -1);
+    mem_destroy(&m);
+    printf("OK  test_stats_fragmentation\n");
+}
+
+static void test_stats_full(void) {
+    Memory m;
+    mem_init(&m, 1024);
+    mem_allocate(&m, 1024, first_fit);
+    MemStats s = stats_compute(&m);
+    assert(s.total_free == 0 && s.ext_frag == 0.0);   /* sıfıra bölme olmadı */
+    assert(s.utilization == 1.0);
+    mem_destroy(&m);
+    printf("OK  test_stats_full\n");
+}
+
 int main(void) {
     test_init();
     test_allocate_split();
@@ -285,6 +330,10 @@ int main(void) {
     test_best_differs_from_first();
     test_tie_lowest_address();
     test_next_fit();
+    test_stats_empty();
+    test_stats_fragmentation();
+    test_stats_full();
     printf("\nTum testler gecti.\n");
     return 0;
 }
+    

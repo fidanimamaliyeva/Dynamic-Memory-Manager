@@ -4,6 +4,7 @@
 #include "platform.h"
 #include "memory.h"
 #include "algorithms.h"
+#include "stats.h"
 
 #define MAP_WIDTH 64
 
@@ -119,11 +120,15 @@ int main(void) {
             }
             break;
         }
-        case 5:
+        case 5: {
             mem_print_map(&m, MAP_WIDTH);
             printf("\n");
             mem_print_blocks(&m);
+            printf("\n");
+            MemStats s = stats_compute(&m);
+            stats_print(&s);
             break;
+        }
         case 6:
             mem_compact(&m);
             printf("  Bellek sıkıştırıldı.\n\n");
